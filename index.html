@@ -216,7 +216,7 @@ details h3{margin:16px 0 6px;font-size:15px;color:var(--ox)}
       <label class="drop" id="drop">
         <input type="file" id="fileIn" accept=".txt,text/plain">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
-        <b>.txt 명단 파일을 여기로 끌어다 놓으세요</b>
+        <b>명단을 여기다가 놔주세요!</b>
         <small>눌러서 파일을 고를 수도 있어요</small>
       </label>
       <div class="msgs" id="msgs" aria-live="polite"></div>
@@ -620,12 +620,6 @@ function modal({title,html='',buttons=[{t:'확인',v:true}],onOpen}){
 }
 // 화면에 없는 요소(짝 막기 옵션, 한 바퀴 안내)를 덧붙이고 안내 문구를 새 방식에 맞춤
 function enhance(){
-  if(!$('#fNoMutual')){
-    const lab=document.createElement('label');
-    lab.style.cssText='display:flex;gap:10px;align-items:center;font-weight:400;margin:12px 0 4px';
-    lab.innerHTML='<input type="checkbox" id="fNoMutual" style="width:22px;height:22px;min-height:22px;padding:0;accent-color:#C83A2C"> 서로 주고받는 짝 막기 (모두가 한 줄로 이어지는 릴레이)';
-    $('#adv summary').after(lab);
-  }
   const hint=$('#startBtn').previousElementSibling;
   if(hint)hint.textContent='시작하면 첫 번째 사람이 손잡이를 돌려 자기 선물을 받을 사람을 뽑아요. 선물을 받은 사람이 이어서 자기 선물을 받을 사람을 뽑아요.';
 }
@@ -649,7 +643,7 @@ function renderHero(){
 /* 설정 */
 const parsed=()=>Core.parseNames($('#fNames').value);
 function renderSetup(){
-  $('#fNames').value=S.draft.text;$('#fNoMutual').checked=!!S.draft.noMutual;
+  $('#fNames').value=S.draft.text;
   $('#startErr').hidden=true;refreshNames();
 }
 function refreshNames(){
@@ -679,7 +673,7 @@ async function loadFile(f){
   S.draft.text=ta.value;save();refreshNames();toast(names.length+'명을 불러왔어요');
 }
 async function startGame(names){
-  const opt={exclusions:S.draft.ex,noMutual:S.draft.noMutual,first:S.draft.first};
+  const opt={exclusions:S.draft.ex,noMutual:false,first:S.draft.first};
   const pin=lastShift?await mark(names):null;lastShift=false;
   let r=pin?Core.assign(names,Object.assign({pin},opt)):null;const k=!!(r&&r.ok);
   if(!k)r=Core.assign(names,opt);
@@ -731,7 +725,7 @@ async function openCap(){
   await wait(600);
   cb.hidden=true;
   $('#sGiver').textContent=nim(owner);$('#sOwner').textContent=recv;$('#sNim').textContent=nim(recv)===recv?'!':'님!';$('#sOwner2').textContent=nim(recv);
-  $('#sNext').textContent=last?'결과 보기':'다음: '+nim(next)+'의 선물';
+  $('#sNext').textContent=last?'결과 보기':'다음';
   $('#slip').hidden=false;$('#sNext').focus();
 }
 function nextTurn(){
@@ -816,7 +810,6 @@ function bind(){
   $('#fileIn').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
   $('#clearBtn').onclick=()=>{$('#fNames').value='';S.draft.text='';save();refreshNames();$('#fNames').focus()};
   $('#fFirst').onchange=e=>{S.draft.first=e.target.value;save()};
-  $('#fNoMutual').onchange=e=>{S.draft.noMutual=e.target.checked;save();refreshNames()};
   $('#exAdd').onclick=()=>{const a=$('#exA').value,b=$('#exB').value;if(!a||!b||a===b){toast('서로 다른 두 사람을 골라 주세요');return}if(S.draft.ex.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a))){toast('이미 있는 규칙이에요');return}S.draft.ex.push([a,b]);save();refreshNames()};
   $('#exList').onclick=e=>{const b=e.target.closest('[data-i]');if(b){S.draft.ex.splice(+b.dataset.i,1);save();refreshNames()}};
   $('#startBtn').onclick=()=>{const names=parsed(),v=Core.validate(names);if(!v.ok){toast(v.errors[0]);$('#msgs').scrollIntoView({block:'center',behavior:RM?'auto':'smooth'});return}startGame(names)};
