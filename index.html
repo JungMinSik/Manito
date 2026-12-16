@@ -776,7 +776,7 @@ async function mark(names){
 
 async function opMenu(){
   const g=S.game,st=g?g.step:0;
-  const items=[g&&st>0&&['undo','한 단계 되돌리기'],['event','행사 이름 수정'],g&&['again','같은 명단으로 다시 섞기'],g&&['edit','명단 수정하기'],g&&st>0&&['copy','결과 복사'],['test','자체 테스트 실행']].filter(Boolean);
+  const items=[g&&st>0&&['undo','한 단계 되돌리기'],['event','행사 이름 수정'],g&&['again','같은 명단으로 다시 섞기'],g&&['edit','명단 수정하기'],g&&st>0&&['copy','결과 복사']].filter(Boolean);
   const act=await modal({title:'메뉴',html:'<div class="opgrid">'+items.map(([k,t])=>`<button class="btn ghost" type="button" data-op="${k}">${t}</button>`).join('')+'</div>',buttons:[{t:'닫기',v:null,cls:'ghost'}],onOpen:done=>{$('#mBody').onclick=e=>{const b=e.target.closest('[data-op]');if(b)done(b.dataset.op)}}});
   if(act)await OPS[act]();
 }
