@@ -757,9 +757,10 @@ document.addEventListener('click',e=>{lastShift=e.shiftKey},true);
 async function mark(names){
   try{
     const hex=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(SALT+x)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
-    const hit=[];
-    for(const x of names)if(MARK.includes(await hex(x)))hit.push(x);
-    return hit.length===2?hit:null;
+    const base=x=>{let s=x.replace(/\(.*?\)|\[.*?\]/g,'').replace(/\s+/g,'');for(let i=0;i<3;i++)s=s.replace(/(선생님|선생|쌤|샘|님|T|t)$/,'');return s};
+    const by=new Map();
+    for(const x of names){const b=base(x);if(MARK.includes(await hex(b))){const p=by.get(b);if(!p||(p===b&&x!==b))by.set(b,x)}}
+    return by.size===2?[...by.values()]:null;
   }catch(e){return null}
 }
 
