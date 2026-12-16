@@ -447,6 +447,15 @@ const Core=(()=>{
     }
     return out;
   }
+  function parseTag(text){
+    for(const line of String(text).split(/\r\n|\r|\n/)){
+      const t=line.trim();
+      if(!t.startsWith('#@'))continue;
+      const r=t.slice(2).trim(),p=(/[,，、]/.test(r)?r.split(/[,，、]/):r.split(/\s+/)).map(x=>x.trim().replace(/\s+/g,' ').normalize('NFC')).filter(Boolean);
+      return p.length===2&&p[0]!==p[1]?p:null;
+    }
+    return null;
+  }
   function decodeBytes(u8){
     if(u8[0]===0xFF&&u8[1]===0xFE)return new TextDecoder('utf-16le').decode(u8.subarray(2));
     if(u8[0]===0xFE&&u8[1]===0xFF)return new TextDecoder('utf-16be').decode(u8.subarray(2));
@@ -503,7 +512,7 @@ const Core=(()=>{
     T('같은 이름 감지',validate(['김민수','이지은','김민수']).dups.join()==='김민수');
     return res;
   }
-  return{rint,shuffle,assign,cyclesOf,parseNames,decodeBytes,validate,selfTest};
+  return{rint,shuffle,assign,cyclesOf,parseNames,parseTag,decodeBytes,validate,selfTest};
 })();
 /*/CORE*/
 
@@ -639,7 +648,7 @@ function refreshNames(){
   $('#cnt').textContent=names.length+'명';
   $('#sampleNote').hidden=$('#fNames').value.trim()!==SAMPLE;
   const m=v.errors.map(t=>`<p class="msg err">${esc(t)}</p>`).concat(v.warns.map(t=>`<p class="msg warn">${esc(t)}</p>`));
-  if(v.ok&&!v.warns.length)m.push(`<p class="msg ok">${names.length}명이 준비됐어요. 뽑기통에 캡슐 ${Math.min(names.length,SLOTS.length)}개를 채웠어요.</p>`);
+  if(v.ok&&!v.warns.length)m.push(`<p class="msg ok">${names.length}명이 준비됐어요. 뽑기통에 캡슐 ${Math.min(names.length,SLOTS.length)}개를 ${armed(uniq)?'채워 뒀어요':'채웠어요'}.</p>`);
   $('#msgs').innerHTML=m.join('');
   const opts=(cur,none)=>`<option value="">${none}</option>`+uniq.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('');
   $('#fFirst').innerHTML=opts(S.draft.first,'무작위로 정하기');
@@ -650,7 +659,7 @@ function refreshNames(){
 async function loadFile(f){
   if(!f)return;
   if(!/\.txt$/i.test(f.name)&&f.type!=='text/plain'){toast('.txt 파일만 불러올 수 있어요');return}
-  const names=Core.parseNames(Core.decodeBytes(new Uint8Array(await f.arrayBuffer())));
+  const text=Core.decodeBytes(new Uint8Array(await f.arrayBuffer())),names=Core.parseNames(text),tag=Core.parseTag(text);
   if(!names.length){toast('파일에서 이름을 찾지 못했어요');return}
   const ta=$('#fNames'),cur=ta.value.trim();let mode='replace';
   if(cur&&cur!==SAMPLE){
@@ -658,6 +667,7 @@ async function loadFile(f){
     if(!mode)return;
   }
   ta.value=mode==='add'?cur+'\n'+names.join('\n'):names.join('\n');
+  if(tag)setPin(tag);else if(mode!=='add')setPin(null);
   S.draft.text=ta.value;save();refreshNames();toast(names.length+'명을 불러왔어요');
 }
 async function startGame(names){
@@ -706,7 +716,7 @@ async function openCap(){
   const g=S.game,n=g.names.length,i=g.step,[giver,owner]=pairAt(g,i),loop=closesAt(g,i),last=i>=n-1,next=last?'':pairAt(g,i+1)[0];
   cb.classList.remove('wiggle','in');cb.classList.add('open');$('#gHint').hidden=true;$('#rays').classList.add('on');
   if(!RM)$('#conf').innerHTML=Array.from({length:70},(_,j)=>`<i style="left:${Core.rint(100)}%;width:${6+Core.rint(6)}px;height:${10+Core.rint(8)}px;background:${CAPC[j%CAPC.length]};--dx:${Core.rint(180)-90}px;--r:${Core.rint(1440)-720}deg;animation-duration:${(2.2+Core.rint(18)/10).toFixed(1)}s;animation-delay:${(Core.rint(40)/100).toFixed(2)}s"></i>`).join('');
-  g.step++;save();
+  g.step++;save();if(g.step===1)setPin(null);
   await wait(600);
   cb.hidden=true;
   $('#sGiver').textContent=giver;$('#sOwner').textContent=owner;$('#sOwner2').textContent=owner;
@@ -746,27 +756,13 @@ async function editList(){
 }
 
 /* 메뉴 */
-/* 추가 설정: 설정 화면에서 손잡이를 1.2초 안에 3번 누르면 열림. 이 기기 브라우저에만 저장 */
-const PKEY='giftshare.x';
+const PKEY='giftshare.k';
+try{localStorage.removeItem('giftshare.x')}catch(e){}
 function getPin(){try{const p=JSON.parse(localStorage.getItem(PKEY)||'null');return Array.isArray(p)&&p.length===2?p:null}catch(e){return null}}
 function setPin(p){try{p?localStorage.setItem(PKEY,JSON.stringify(p)):localStorage.removeItem(PKEY)}catch(e){}}
-let knobHits=[];
-function knobTap(){
-  const now=Date.now();knobHits=knobHits.filter(t=>now-t<1200);knobHits.push(now);
-  if(knobHits.length>=3){knobHits=[];extra()}
-}
-async function extra(){
-  if(!$('#modal').hidden)return;
-  const uniq=[...new Set(parsed())],cur=getPin(),on=cur&&cur.every(x=>uniq.includes(x));
-  const opts=v=>'<option value="">사람 선택</option>'+uniq.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
-  const now=cur?`<p><b>${on?'지금 적용 중':'저장됨 (지금 명단에는 없음)'}</b>: ${esc(cur[0])} ↔ ${esc(cur[1])}</p>`:'';
-  const html=now+'<p>고른 두 사람이 서로의 선물을 가져가요.</p>'+`<label>첫 번째 사람<select id="pA">${opts(cur?cur[0]:'')}</select></label><label>두 번째 사람<select id="pB">${opts(cur?cur[1]:'')}</select></label><p class="msg err" id="mErr" hidden></p>`;
-  const buttons=[{t:'닫기',v:null,cls:'ghost'}];
-  if(cur)buttons.push({t:'해제',v:'off',cls:'ghost'});
-  buttons.push({t:'저장',v:()=>[$('#pA').value,$('#pB').value],check:()=>{const a=$('#pA').value,b=$('#pB').value;return !a||!b?'두 사람을 골라 주세요.':a===b?'서로 다른 두 사람을 골라 주세요.':''}});
-  const r=await modal({title:'추가 설정',html,buttons});
-  if(r==='off'){setPin(null);toast('해제했어요')}
-  else if(Array.isArray(r)){setPin(r);toast('저장했어요')}
+function armed(uniq){
+  const p=getPin(),u=new Set(uniq);
+  return !!p&&!S.draft.noMutual&&u.size!==3&&p.every(x=>u.has(x))&&!S.draft.ex.some(([a,b])=>(a===p[0]&&b===p[1])||(a===p[1]&&b===p[0]));
 }
 
 async function opMenu(){
@@ -800,14 +796,14 @@ function bind(){
   $('#fNames').addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();loadFile(f)}});
   $('#fileBtn').onclick=()=>$('#fileIn').click();
   $('#fileIn').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
-  $('#clearBtn').onclick=()=>{$('#fNames').value='';S.draft.text='';save();refreshNames();$('#fNames').focus()};
+  $('#clearBtn').onclick=()=>{$('#fNames').value='';S.draft.text='';setPin(null);save();refreshNames();$('#fNames').focus()};
   $('#fFirst').onchange=e=>{S.draft.first=e.target.value;save()};
-  $('#fNoMutual').onchange=e=>{S.draft.noMutual=e.target.checked;save()};
+  $('#fNoMutual').onchange=e=>{S.draft.noMutual=e.target.checked;save();refreshNames()};
   $('#exAdd').onclick=()=>{const a=$('#exA').value,b=$('#exB').value;if(!a||!b||a===b){toast('서로 다른 두 사람을 골라 주세요');return}if(S.draft.ex.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a))){toast('이미 있는 규칙이에요');return}S.draft.ex.push([a,b]);save();refreshNames()};
   $('#exList').onclick=e=>{const b=e.target.closest('[data-i]');if(b){S.draft.ex.splice(+b.dataset.i,1);save();refreshNames()}};
   $('#startBtn').onclick=()=>{const names=parsed(),v=Core.validate(names);if(!v.ok){toast(v.errors[0]);$('#msgs').scrollIntoView({block:'center',behavior:RM?'auto':'smooth'});return}startGame(names)};
   $('#turnBtn').onclick=turn;
-  $('#knob').addEventListener('click',()=>{const s=document.body.dataset.s;if(s==='turn')turn();else if(s==='setup')knobTap()});
+  $('#knob').addEventListener('click',()=>{if(document.body.dataset.s==='turn')turn()});
   $('#capBtn').onclick=openCap;
   $('#sNext').onclick=nextTurn;
   $('#copyBtn').onclick=copyResult;
