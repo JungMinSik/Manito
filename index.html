@@ -369,24 +369,62 @@ const Core=(()=>{
     };
     return dfs()?path:null;
   }
-  // 순서(order)를 한 번에 정함: order[i]는 order[i+1]의 선물을 가져가고, 마지막 사람은 첫 사람의 선물을 가져감.
-  // 그래서 자기 선물이 걸리는 일도, 마지막 사람에게 자기 선물만 남는 일도 없음.
+  function matching(names,ok,budget){
+    const deg=x=>names.filter(y=>ok(x,y)).length;
+    const givers=shuffle(names).sort((a,b)=>deg(a)-deg(b)),m=new Map(),taken=new Set();let steps=0;
+    const dfs=i=>{
+      if(++steps>budget)return false;
+      if(i===givers.length)return true;
+      const g=givers[i];
+      for(const r of shuffle(names)){
+        if(taken.has(r)||!ok(g,r))continue;
+        m.set(g,r);taken.add(r);
+        if(dfs(i+1))return true;
+        taken.delete(r);m.delete(g);
+        if(steps>budget)return false;
+      }
+      return false;
+    };
+    return dfs(0)?names.map(g=>[g,m.get(g)]):null;
+  }
+  function cyclesOf(pairs){
+    const m=new Map(pairs),seen=new Set(),out=[];
+    for(const[g]of pairs){if(seen.has(g))continue;const c=[];let x=g;while(!seen.has(x)){seen.add(x);c.push(x);x=m.get(x)}out.push(c)}
+    return out;
+  }
+  // 진행 순서: 선물을 가져가진 사람이 다음에 뽑음. 서로 주고받아 고리가 닫히면 아직 안 뽑은 사람 중 무작위로 이어서 뽑음.
+  function playOrder(pairs,first){
+    let cyc=shuffle(cyclesOf(pairs)).map(c=>{const i=rint(c.length);return c.slice(i).concat(c.slice(0,i))});
+    const k=first?cyc.findIndex(c=>c.includes(first)):-1;
+    if(k>=0){let c=cyc.splice(k,1)[0];const i=c.indexOf(first);cyc.unshift(c.slice(i).concat(c.slice(0,i)))}
+    const steps=[];
+    for(const c of cyc)c.forEach((g,j)=>steps.push([g,c[(j+1)%c.length]]));
+    return steps;
+  }
+  // 짝 정하기: 기본은 완전 무작위(자기 선물만 아니면 됨, 서로 주고받는 짝도 나올 수 있음).
+  // noMutual이면 모두가 하나의 고리로 이어지게 뽑음.
   function assign(names,opt={}){
-    const n=names.length;
+    const n=names.length,noMutual=!!opt.noMutual;
     if(n<2)return{ok:false,reason:'참여자가 2명 이상이어야 해요.'};
     if(new Set(names).size!==n)return{ok:false,reason:'같은 이름이 있어요. 구분해 주세요.'};
     const ex=(opt.exclusions||[]).filter(([a,b])=>a!==b&&names.includes(a)&&names.includes(b));
-    const ok=okFn(banSet(ex)),need=Math.min(2,n-1);
+    const ok=okFn(banSet(ex)),need=noMutual?Math.min(2,n-1):1;
     const deg=names.map(x=>[x,names.filter(y=>ok(x,y)).length]).sort((a,b)=>a[1]-b[1]);
     const tight=deg.filter(d=>d[1]<need).map(d=>d[0]);
-    if(tight.length)return{ok:false,reason:tight.slice(0,3).join(', ')+'님은 제외 규칙이 너무 많아서 선물을 주고받을 사람이 모자라요. 한 사람당 걸릴 수 있는 사람이 2명 이상 있어야 해요.'};
-    let order=null;
-    for(let t=0;t<10000&&!order;t++){const o=shuffle(names);if(cycleOk(o,ok))order=o}
-    if(!order)order=hamilton(names,ok,200000);
-    if(!order)return{ok:false,reason:'제외 규칙 조합 때문에 가능한 순서를 찾지 못했어요. '+deg[0][0]+'님 쪽 규칙부터 줄여 보세요.'};
-    return{ok:true,order};
+    if(tight.length)return{ok:false,reason:tight.slice(0,3).join(', ')+'님은 제외 규칙이 너무 많아서 선물을 주고받을 사람이 모자라요.'+(noMutual?' 한 줄 릴레이로 뽑으려면 한 사람당 걸릴 수 있는 사람이 2명 이상 있어야 해요.':'')};
+    let pairs=null;
+    if(noMutual){
+      let order=null;
+      for(let t=0;t<10000&&!order;t++){const o=shuffle(names);if(cycleOk(o,ok))order=o}
+      if(!order)order=hamilton(names,ok,200000);
+      if(order)pairs=order.map((g,i)=>[g,order[(i+1)%n]]);
+    }else{
+      for(let t=0;t<20000&&!pairs;t++){const o=shuffle(names),p=names.map((g,i)=>[g,o[i]]);if(p.every(([g,r])=>ok(g,r)))pairs=p}
+      if(!pairs)pairs=matching(names,ok,200000);
+    }
+    if(!pairs)return{ok:false,reason:'제외 규칙 조합 때문에 가능한 짝을 찾지 못했어요. '+deg[0][0]+'님 쪽 규칙부터 줄여 보세요.'};
+    return{ok:true,steps:playOrder(pairs,opt.first&&names.includes(opt.first)?opt.first:'')};
   }
-  function rotateTo(order,first){const i=order.indexOf(first);return i>0?order.slice(i).concat(order.slice(0,i)):order.slice()}
   function parseNames(text){
     const out=[];
     for(const line of String(text).split(/\r\n|\r|\n/)){
@@ -415,22 +453,36 @@ const Core=(()=>{
   function selfTest(){
     const res=[],T=(name,ok,detail)=>res.push({name,ok:!!ok,detail:detail||''});
     const mk=n=>Array.from({length:n},(_,i)=>'사람'+(i+1));
-    const bad=(names,r,ok)=>{
+    const bad=(names,r,ok,single)=>{
       if(!r.ok)return r.reason;
-      const o=r.order,n=names.length;
-      if(o.length!==n||new Set(o).size!==n)return '순서에 빠지거나 겹친 사람이 있어요';
-      for(const x of names)if(!o.includes(x))return x+' 누락';
-      for(let i=0;i<n;i++){const g=o[i],w=o[(i+1)%n];if(g===w)return '자기 선물이 걸림';if(ok&&!ok(g,w))return '제외 규칙 위반'}
+      const s=r.steps,n=names.length;
+      if(s.length!==n)return '단계 수가 맞지 않아요';
+      if(new Set(s.map(x=>x[0])).size!==n||new Set(s.map(x=>x[1])).size!==n)return '빠지거나 겹친 사람이 있어요';
+      for(const x of names)if(!s.some(y=>y[0]===x))return x+' 누락';
+      const done=new Set();
+      for(let i=0;i<n;i++){
+        const[g,w]=s[i];
+        if(g===w)return '자기 선물이 걸림';
+        if(ok&&!ok(g,w))return '제외 규칙 위반';
+        if(i>0){const pw=s[i-1][1];if(!done.has(pw)&&g!==pw)return '릴레이 순서가 어긋남'}
+        done.add(g);
+      }
+      if(single&&cyclesOf(s).length!==1)return '고리가 1개가 아니에요';
       return '';
     };
     for(const n of[2,3,4,10,30,60]){const names=mk(n);let b='';for(let i=0;i<1000&&!b;i++)b=bad(names,assign(names));T(n+'명 1,000회: 자기 선물 0건, 모두 1번씩 주고받음',!b,b)}
+    {const names=mk(10);let mutual=0,b='';
+     for(let i=0;i<2000&&!b;i++){const r=assign(names);b=bad(names,r);if(cyclesOf(r.steps).some(c=>c.length===2))mutual++}
+     const p=mutual/2000;T('서로 주고받는 짝도 나옴 (10명 기준 약 40%)',!b&&p>.25&&p<.55,(p*100).toFixed(1)+'%')}
+    for(const n of[3,10,30]){const names=mk(n);let b='';for(let i=0;i<500&&!b;i++)b=bad(names,assign(names,{noMutual:true}),null,true);T(n+'명 짝 막기: 한 줄 릴레이 500회',!b,b)}
     {const names=mk(10),ex=[['사람1','사람2'],['사람3','사람4'],['사람1','사람5'],['사람6','사람7'],['사람8','사람9']],ok=okFn(banSet(ex));let b='';
-     for(let i=0;i<300&&!b;i++)b=bad(names,assign(names,{exclusions:ex}),ok);T('제외 규칙 5개로 300회',!b,b)}
+     for(let i=0;i<300&&!b;i++)for(const m of[false,true])b=b||bad(names,assign(names,{exclusions:ex,noMutual:m}),ok,m);
+     T('제외 규칙 5개로 300회',!b,b)}
     {const n=12,names=mk(n),ex=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){if(j===i+1||(i===0&&j===n-1))continue;ex.push([names[i],names[j]])}
-     const t=Date.now(),r=assign(names,{exclusions:ex}),b=bad(names,r,okFn(banSet(ex)));T('가능한 순서가 하나뿐이어도 찾아냄',!b,b||(Date.now()-t)+'ms')}
-    {const names=mk(4),ex=[['사람1','사람2'],['사람1','사람3']],t=Date.now(),a=assign(names,{exclusions:ex});T('불가능한 규칙은 멈추지 않고 안내',!a.ok&&Date.now()-t<3000,a.ok?'배정돼 버림':'')}
-    {const names=mk(2),a=assign(names,{exclusions:[['사람1','사람2']]});T('2명인데 서로 금지면 안내',!a.ok)}
-    {const names=mk(8);let b='';for(let i=0;i<200&&!b;i++){const r=assign(names);const o=rotateTo(r.order,'사람5');if(o[0]!=='사람5')b='첫 사람이 다름';else b=bad(names,{ok:true,order:o})}T('첫 번째로 뽑을 사람 지정',!b,b)}
+     const t=Date.now(),r=assign(names,{exclusions:ex,noMutual:true}),b=bad(names,r,okFn(banSet(ex)),true);T('가능한 경우가 하나뿐이어도 찾아냄',!b,b||(Date.now()-t)+'ms')}
+    {const names=mk(4),t=Date.now(),a=assign(names,{exclusions:[['사람1','사람2'],['사람1','사람3'],['사람1','사람4']]});T('불가능한 규칙은 멈추지 않고 안내',!a.ok&&Date.now()-t<3000,a.ok?'배정돼 버림':'')}
+    {const names=mk(4),ex=[['사람1','사람2'],['사람1','사람3']],a=assign(names,{exclusions:ex,noMutual:true}),b=assign(names,{exclusions:ex});T('짝 막기로는 불가능해도 기본 방식이면 배정',!a.ok&&!bad(names,b,okFn(banSet(ex))))}
+    {const names=mk(8);let b='';for(let i=0;i<300&&!b;i++)for(const m of[false,true]){const r=assign(names,{first:'사람5',noMutual:m});if(r.steps[0][0]!=='사람5')b='첫 사람이 다름';else b=b||bad(names,r)}T('첫 번째로 뽑을 사람 지정',!b,b)}
     T('빈 줄·주석·쉼표·BOM 처리',parseNames(String.fromCharCode(0xFEFF)+'# 명단\n김민수\n\n 이지은 , 박서준\r\n  최  유나  \n#끝').join('|')==='김민수|이지은|박서준|최 유나');
     T('EUC-KR(ANSI) 파일 읽기',decodeBytes(new Uint8Array([0xB1,0xE8,0xB9,0xCE,0xBC,0xF6]))==='김민수');
     T('UTF-8 BOM 파일 읽기',decodeBytes(new Uint8Array([0xEF,0xBB,0xBF,...new TextEncoder().encode('이지은')]))==='이지은');
@@ -438,7 +490,7 @@ const Core=(()=>{
     T('같은 이름 감지',validate(['김민수','이지은','김민수']).dups.join()==='김민수');
     return res;
   }
-  return{rint,shuffle,assign,rotateTo,parseNames,decodeBytes,validate,selfTest};
+  return{rint,shuffle,assign,cyclesOf,parseNames,decodeBytes,validate,selfTest};
 })();
 /*/CORE*/
 
@@ -455,8 +507,14 @@ const CAPC=[C.coral,C.teal,C.sand,C.leaf,C.plum,C.pink,C.blue,C.orange,C.lime,C.
 let S=null,busy=false,saveT=0;
 
 const TITLE='소년부 선물 대잔치!';
-const fresh=()=>({v:2,event:{title:TITLE,memo:''},draft:{text:SAMPLE,ex:[],first:''},game:null});
-function normalize(o){const f=fresh();if(!o||o.v!==2)return f;if(o.event&&o.event.title==='소년부 선물나눔')o.event.title=TITLE;return{v:2,event:Object.assign(f.event,o.event),draft:Object.assign(f.draft,o.draft,{ex:Array.isArray(o.draft&&o.draft.ex)?o.draft.ex:[]}),game:o.game||null}}
+const fresh=()=>({v:2,event:{title:TITLE,memo:''},draft:{text:SAMPLE,ex:[],first:'',noMutual:false},game:null});
+function normalize(o){
+  const f=fresh();if(!o||o.v!==2)return f;
+  if(o.event&&o.event.title==='소년부 선물나눔')o.event.title=TITLE;
+  let g=o.game||null;
+  if(g&&!g.steps&&Array.isArray(g.order))g={names:g.names,steps:g.order.map((x,i)=>[x,g.order[(i+1)%g.order.length]]),step:g.step||0,at:g.at};
+  return{v:2,event:Object.assign(f.event,o.event),draft:Object.assign(f.draft,o.draft,{ex:Array.isArray(o.draft&&o.draft.ex)?o.draft.ex:[]}),game:g};
+}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,300)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
@@ -524,6 +582,22 @@ function modal({title,html='',buttons=[{t:'확인',v:true}],onOpen}){
     setTimeout(()=>{const f=$('#mBody input,#mBody textarea,#mBody select')||bx.lastChild;if(f)f.focus()},40);
   });
 }
+// 화면에 없는 요소(짝 막기 옵션, 한 바퀴 안내)를 덧붙이고 안내 문구를 새 방식에 맞춤
+function enhance(){
+  if(!$('#fNoMutual')){
+    const lab=document.createElement('label');
+    lab.style.cssText='display:flex;gap:10px;align-items:center;font-weight:400;margin:12px 0 4px';
+    lab.innerHTML='<input type="checkbox" id="fNoMutual" style="width:22px;height:22px;min-height:22px;padding:0;accent-color:#C83A2C"> 서로 주고받는 짝 막기 (모두가 한 줄로 이어지는 릴레이)';
+    $('#adv summary').after(lab);
+  }
+  const hint=$('#startBtn').previousElementSibling;
+  if(hint)hint.textContent='시작하면 첫 번째 사람이 뽑고, 선물을 가져가진 사람이 다음 차례가 돼요. 두 사람이 서로 주고받아 한 바퀴가 끝나면, 아직 안 뽑은 사람이 이어서 뽑아요.';
+  if(!$('#sLoop')){
+    const p=document.createElement('p');p.id='sLoop';p.hidden=true;
+    p.style.cssText='margin:-8px 0 18px;padding:9px 12px;border-radius:12px;background:#FFF3D6;color:#493A13;font-size:15px';
+    $('#sNext').before(p);
+  }
+}
 
 /* ---------- 화면 ---------- */
 function setScreen(s){
@@ -544,7 +618,7 @@ function renderHero(){
 /* 설정 */
 const parsed=()=>Core.parseNames($('#fNames').value);
 function renderSetup(){
-  $('#fNames').value=S.draft.text;
+  $('#fNames').value=S.draft.text;$('#fNoMutual').checked=!!S.draft.noMutual;
   $('#startErr').hidden=true;refreshNames();
 }
 function refreshNames(){
@@ -574,22 +648,23 @@ async function loadFile(f){
   S.draft.text=ta.value;save();refreshNames();toast(names.length+'명을 불러왔어요');
 }
 async function startGame(names){
-  const r=Core.assign(names,{exclusions:S.draft.ex});
+  const r=Core.assign(names,{exclusions:S.draft.ex,noMutual:S.draft.noMutual,first:S.draft.first});
   if(!r.ok){$('#startErr').textContent=r.reason;$('#startErr').hidden=false;return}
-  const f=S.draft.first,order=f&&names.includes(f)?Core.rotateTo(r.order,f):r.order;
-  S.game={names,order,step:0,at:Date.now()};save();
+  S.game={names,steps:r.steps,step:0,at:Date.now()};save();
   busy=true;setScreen('turn');
   const mw=$('#mwrap');mw.classList.add('mixing');await wait(1400);mw.classList.remove('mixing');
   busy=false;renderTurn();$('#turnBtn').focus();
 }
 
 /* 뽑기 */
-const pairAt=(g,i)=>[g.order[i],g.order[(i+1)%g.names.length]];
-function logItem(g,i){const[a,b]=pairAt(g,i);return `<li><span class="num">${i+1}</span><span><b>${esc(a)}</b> → <b>${esc(b)}</b>님의 선물</span></li>`}
+const pairAt=(g,i)=>g.steps[i];
+// i번째에 선물을 가져가진 사람이 이미 뽑았다면 고리가 닫힌 것(한 바퀴 완성)
+const closesAt=(g,i)=>g.steps.slice(0,i+1).some(s=>s[0]===g.steps[i][1]);
+function logItem(g,i){const[a,b]=pairAt(g,i),loop=closesAt(g,i)&&i<g.steps.length-1;return `<li><span class="num">${i+1}</span><span><b>${esc(a)}</b> → <b>${esc(b)}</b>님의 선물</span>${loop?'<small style="margin-left:auto;padding:2px 8px;border-radius:999px;background:#E2F3E6;color:#2F7A55;font-size:12px;white-space:nowrap">한 바퀴 완성</small>':''}</li>`}
 function renderTurn(){
-  const g=S.game,n=g.names.length;
-  $('#tLbl').textContent=busy?'선물을 섞는 중이에요':'지금 뽑을 사람';
-  $('#tName').textContent=busy?'두근두근…':g.order[g.step];
+  const g=S.game,n=g.names.length,newLoop=g.step>0&&closesAt(g,g.step-1);
+  $('#tLbl').textContent=busy?'선물을 섞는 중이에요':newLoop?'새 바퀴 시작! 지금 뽑을 사람':'지금 뽑을 사람';
+  $('#tName').textContent=busy?'두근두근…':pairAt(g,g.step)[0];
   $('#tStep').textContent=(g.step+1)+'번째 차례 · 전체 '+n+'명';
   $('#progBar').style.width=(g.step/n*100)+'%';
   $('#turnBtn').disabled=busy;
@@ -615,14 +690,16 @@ async function turn(){
 }
 async function openCap(){
   const cb=$('#capBtn');if(cb.disabled)return;cb.disabled=true;
-  const g=S.game,n=g.names.length,[giver,owner]=pairAt(g,g.step);
+  const g=S.game,n=g.names.length,i=g.step,[giver,owner]=pairAt(g,i),loop=closesAt(g,i),last=i>=n-1,next=last?'':pairAt(g,i+1)[0];
   cb.classList.remove('wiggle','in');cb.classList.add('open');$('#gHint').hidden=true;$('#rays').classList.add('on');
-  if(!RM)$('#conf').innerHTML=Array.from({length:70},(_,i)=>`<i style="left:${Core.rint(100)}%;width:${6+Core.rint(6)}px;height:${10+Core.rint(8)}px;background:${CAPC[i%CAPC.length]};--dx:${Core.rint(180)-90}px;--r:${Core.rint(1440)-720}deg;animation-duration:${(2.2+Core.rint(18)/10).toFixed(1)}s;animation-delay:${(Core.rint(40)/100).toFixed(2)}s"></i>`).join('');
+  if(!RM)$('#conf').innerHTML=Array.from({length:70},(_,j)=>`<i style="left:${Core.rint(100)}%;width:${6+Core.rint(6)}px;height:${10+Core.rint(8)}px;background:${CAPC[j%CAPC.length]};--dx:${Core.rint(180)-90}px;--r:${Core.rint(1440)-720}deg;animation-duration:${(2.2+Core.rint(18)/10).toFixed(1)}s;animation-delay:${(Core.rint(40)/100).toFixed(2)}s"></i>`).join('');
   g.step++;save();
   await wait(600);
   cb.hidden=true;
   $('#sGiver').textContent=giver;$('#sOwner').textContent=owner;$('#sOwner2').textContent=owner;
-  $('#sNext').textContent=g.step>=n?'결과 보기':'다음 차례: '+owner;
+  const lp=$('#sLoop');lp.hidden=!(loop&&!last);
+  if(loop&&!last)lp.textContent=`한 바퀴 완성! ${owner}님은 이미 뽑았으니, 아직 안 뽑은 ${next}님이 이어서 뽑아요.`;
+  $('#sNext').textContent=last?'결과 보기':'다음 차례: '+next;
   $('#slip').hidden=false;$('#sNext').focus();
 }
 function nextTurn(){
@@ -635,7 +712,7 @@ function nextTurn(){
 function renderDone(){
   const g=S.game;
   $('#dCount').textContent=g.names.length+'명 모두 선물을 하나씩 받았어요.';
-  $('#final').innerHTML=g.order.map((_,i)=>logItem(g,i)).join('');
+  $('#final').innerHTML=g.steps.map((_,i)=>logItem(g,i)).join('');
 }
 function resultText(){const g=S.game;return S.event.title+'\n'+Array.from({length:g.step},(_,i)=>{const[a,b]=pairAt(g,i);return `${i+1}. ${a} → ${b}님의 선물`}).join('\n')}
 async function copyResult(){
@@ -645,7 +722,7 @@ async function copyResult(){
 }
 async function again(){
   const g=S.game;
-  if(g.step>0&&!await modal({title:'처음부터 다시 섞을까요?',html:`<p>지금까지 ${g.step}명이 뽑았어요. 다시 섞으면 이 결과는 사라지고, 같은 명단으로 새 순서를 정해요.</p>`,buttons:[{t:'취소',v:false,cls:'ghost'},{t:'다시 섞기',v:true}]}))return;
+  if(g.step>0&&!await modal({title:'처음부터 다시 섞을까요?',html:`<p>지금까지 ${g.step}명이 뽑았어요. 다시 섞으면 이 결과는 사라지고, 같은 명단으로 새로 짝을 정해요.</p>`,buttons:[{t:'취소',v:false,cls:'ghost'},{t:'다시 섞기',v:true}]}))return;
   await startGame(g.names.slice());
 }
 async function editList(){
@@ -689,6 +766,7 @@ function bind(){
   $('#fileIn').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
   $('#clearBtn').onclick=()=>{$('#fNames').value='';S.draft.text='';save();refreshNames();$('#fNames').focus()};
   $('#fFirst').onchange=e=>{S.draft.first=e.target.value;save()};
+  $('#fNoMutual').onchange=e=>{S.draft.noMutual=e.target.checked;save()};
   $('#exAdd').onclick=()=>{const a=$('#exA').value,b=$('#exB').value;if(!a||!b||a===b){toast('서로 다른 두 사람을 골라 주세요');return}if(S.draft.ex.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a))){toast('이미 있는 규칙이에요');return}S.draft.ex.push([a,b]);save();refreshNames()};
   $('#exList').onclick=e=>{const b=e.target.closest('[data-i]');if(b){S.draft.ex.splice(+b.dataset.i,1);save();refreshNames()}};
   $('#startBtn').onclick=()=>{const names=parsed(),v=Core.validate(names);if(!v.ok){toast(v.errors[0]);$('#msgs').scrollIntoView({block:'center',behavior:RM?'auto':'smooth'});return}startGame(names)};
@@ -703,7 +781,7 @@ function bind(){
 }
 function start(data){
   S=normalize(data&&data.v===2?data:load());
-  bind();
+  enhance();bind();
   try{buildDefs();buildScene()}catch(e){}
   const g=S.game;
   setScreen(g?(g.step>=g.names.length?'done':'turn'):'setup');
