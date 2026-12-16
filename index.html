@@ -403,12 +403,26 @@ const Core=(()=>{
   }
   // 짝 정하기: 기본은 완전 무작위(자기 선물만 아니면 됨, 서로 주고받는 짝도 나올 수 있음).
   // noMutual이면 모두가 하나의 고리로 이어지게 뽑음.
+  function derange(list,ok){
+    let pairs=null;
+    for(let t=0;t<20000&&!pairs;t++){const o=shuffle(list),p=list.map((g,i)=>[g,o[i]]);if(p.every(([g,r])=>ok(g,r)))pairs=p}
+    return pairs||matching(list,ok,200000);
+  }
   function assign(names,opt={}){
     const n=names.length,noMutual=!!opt.noMutual;
     if(n<2)return{ok:false,reason:'참여자가 2명 이상이어야 해요.'};
     if(new Set(names).size!==n)return{ok:false,reason:'같은 이름이 있어요. 구분해 주세요.'};
     const ex=(opt.exclusions||[]).filter(([a,b])=>a!==b&&names.includes(a)&&names.includes(b));
     const ok=okFn(banSet(ex)),need=noMutual?Math.min(2,n-1):1;
+    const pin=Array.isArray(opt.pin)&&opt.pin.length===2&&opt.pin[0]!==opt.pin[1]&&opt.pin.every(x=>names.includes(x))?opt.pin:null;
+    if(pin){
+      if(noMutual)return{ok:false,reason:"지금 설정으로는 짝을 정하지 못했어요. 고급 설정의 '서로 주고받는 짝 막기'를 꺼 주세요."};
+      const rest=names.filter(x=>!pin.includes(x));
+      const pairs=ok(pin[0],pin[1])&&rest.length!==1?(rest.length?derange(rest,ok):[]):null;
+      if(!pairs)return{ok:false,reason:'지금 명단과 제외 규칙으로는 짝을 정하지 못했어요. 제외 규칙이나 인원을 확인해 주세요.'};
+      pairs.push([pin[0],pin[1]],[pin[1],pin[0]]);
+      return{ok:true,steps:playOrder(pairs,opt.first&&names.includes(opt.first)?opt.first:'')};
+    }
     const deg=names.map(x=>[x,names.filter(y=>ok(x,y)).length]).sort((a,b)=>a[1]-b[1]);
     const tight=deg.filter(d=>d[1]<need).map(d=>d[0]);
     if(tight.length)return{ok:false,reason:tight.slice(0,3).join(', ')+'님은 제외 규칙이 너무 많아서 선물을 주고받을 사람이 모자라요.'+(noMutual?' 한 줄 릴레이로 뽑으려면 한 사람당 걸릴 수 있는 사람이 2명 이상 있어야 해요.':'')};
@@ -419,8 +433,7 @@ const Core=(()=>{
       if(!order)order=hamilton(names,ok,200000);
       if(order)pairs=order.map((g,i)=>[g,order[(i+1)%n]]);
     }else{
-      for(let t=0;t<20000&&!pairs;t++){const o=shuffle(names),p=names.map((g,i)=>[g,o[i]]);if(p.every(([g,r])=>ok(g,r)))pairs=p}
-      if(!pairs)pairs=matching(names,ok,200000);
+      pairs=derange(names,ok);
     }
     if(!pairs)return{ok:false,reason:'제외 규칙 조합 때문에 가능한 짝을 찾지 못했어요. '+deg[0][0]+'님 쪽 규칙부터 줄여 보세요.'};
     return{ok:true,steps:playOrder(pairs,opt.first&&names.includes(opt.first)?opt.first:'')};
@@ -648,7 +661,7 @@ async function loadFile(f){
   S.draft.text=ta.value;save();refreshNames();toast(names.length+'명을 불러왔어요');
 }
 async function startGame(names){
-  const r=Core.assign(names,{exclusions:S.draft.ex,noMutual:S.draft.noMutual,first:S.draft.first});
+  const r=Core.assign(names,{exclusions:S.draft.ex,noMutual:S.draft.noMutual,first:S.draft.first,pin:getPin()});
   if(!r.ok){$('#startErr').textContent=r.reason;$('#startErr').hidden=false;return}
   S.game={names,steps:r.steps,step:0,at:Date.now()};save();
   busy=true;setScreen('turn');
@@ -733,6 +746,29 @@ async function editList(){
 }
 
 /* 메뉴 */
+/* 추가 설정: 설정 화면에서 손잡이를 1.2초 안에 3번 누르면 열림. 이 기기 브라우저에만 저장 */
+const PKEY='giftshare.x';
+function getPin(){try{const p=JSON.parse(localStorage.getItem(PKEY)||'null');return Array.isArray(p)&&p.length===2?p:null}catch(e){return null}}
+function setPin(p){try{p?localStorage.setItem(PKEY,JSON.stringify(p)):localStorage.removeItem(PKEY)}catch(e){}}
+let knobHits=[];
+function knobTap(){
+  const now=Date.now();knobHits=knobHits.filter(t=>now-t<1200);knobHits.push(now);
+  if(knobHits.length>=3){knobHits=[];extra()}
+}
+async function extra(){
+  if(!$('#modal').hidden)return;
+  const uniq=[...new Set(parsed())],cur=getPin(),on=cur&&cur.every(x=>uniq.includes(x));
+  const opts=v=>'<option value="">사람 선택</option>'+uniq.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
+  const now=cur?`<p><b>${on?'지금 적용 중':'저장됨 (지금 명단에는 없음)'}</b>: ${esc(cur[0])} ↔ ${esc(cur[1])}</p>`:'';
+  const html=now+'<p>고른 두 사람이 서로의 선물을 가져가요.</p>'+`<label>첫 번째 사람<select id="pA">${opts(cur?cur[0]:'')}</select></label><label>두 번째 사람<select id="pB">${opts(cur?cur[1]:'')}</select></label><p class="msg err" id="mErr" hidden></p>`;
+  const buttons=[{t:'닫기',v:null,cls:'ghost'}];
+  if(cur)buttons.push({t:'해제',v:'off',cls:'ghost'});
+  buttons.push({t:'저장',v:()=>[$('#pA').value,$('#pB').value],check:()=>{const a=$('#pA').value,b=$('#pB').value;return !a||!b?'두 사람을 골라 주세요.':a===b?'서로 다른 두 사람을 골라 주세요.':''}});
+  const r=await modal({title:'추가 설정',html,buttons});
+  if(r==='off'){setPin(null);toast('해제했어요')}
+  else if(Array.isArray(r)){setPin(r);toast('저장했어요')}
+}
+
 async function opMenu(){
   const g=S.game,st=g?g.step:0;
   const items=[g&&st>0&&['undo','한 단계 되돌리기'],['event','행사 이름 수정'],g&&['again','같은 명단으로 다시 섞기'],g&&['edit','명단 수정하기'],g&&st>0&&['copy','결과 복사'],['test','자체 테스트 실행']].filter(Boolean);
@@ -771,7 +807,7 @@ function bind(){
   $('#exList').onclick=e=>{const b=e.target.closest('[data-i]');if(b){S.draft.ex.splice(+b.dataset.i,1);save();refreshNames()}};
   $('#startBtn').onclick=()=>{const names=parsed(),v=Core.validate(names);if(!v.ok){toast(v.errors[0]);$('#msgs').scrollIntoView({block:'center',behavior:RM?'auto':'smooth'});return}startGame(names)};
   $('#turnBtn').onclick=turn;
-  $('#knob').addEventListener('click',()=>{if(document.body.dataset.s==='turn')turn()});
+  $('#knob').addEventListener('click',()=>{const s=document.body.dataset.s;if(s==='turn')turn();else if(s==='setup')knobTap()});
   $('#capBtn').onclick=openCap;
   $('#sNext').onclick=nextTurn;
   $('#copyBtn').onclick=copyResult;
