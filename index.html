@@ -210,19 +210,20 @@ details h3{margin:16px 0 6px;font-size:15px;color:var(--ox)}
 </style>
     <section class="card" id="p-setup">
       <h2>참여자<span class="cnt" id="cnt">0명</span></h2>
-      <p class="hint">한 줄에 한 명씩 적거나 이름이 적힌 .txt 파일을 불러오세요. 쉼표로 나눠도 되고, #으로 시작하는 줄은 건너뛰어요.</p>
+      <p class="hint">한 줄에 한 명씩 적거나, 이름이 적힌 .txt 파일을 아래로 끌어다 놓으세요. 쉼표로 나눠도 되고, #으로 시작하는 줄은 건너뛰어요.</p>
       <textarea id="fNames" rows="8" spellcheck="false" aria-label="참여자 명단"></textarea>
-      <p class="sample" id="sampleNote">예시 이름 8명이 들어 있어요. 지우고 실제 명단을 넣어 주세요.</p>
-      <div class="row" style="margin-top:14px">
-        <button class="btn ghost" id="fileBtn" type="button">.txt 파일 불러오기</button>
-        <button class="btn ghost" id="clearBtn" type="button">명단 비우기</button>
-        <input type="file" id="fileIn" accept=".txt,text/plain" hidden>
-      </div>
+      <div class="tarow"><p class="sample" id="sampleNote">예시 이름 8명이 들어 있어요. 지우고 실제 명단을 넣어 주세요.</p><button class="linkbtn" id="clearBtn" type="button">명단 비우기</button></div>
+      <label class="drop" id="drop">
+        <input type="file" id="fileIn" accept=".txt,text/plain">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        <b>.txt 명단 파일을 여기로 끌어다 놓으세요</b>
+        <small>눌러서 파일을 고를 수도 있어요</small>
+      </label>
       <div class="msgs" id="msgs" aria-live="polite"></div>
       <details id="adv">
         <summary>고급 설정</summary>
-        <h3>첫 번째로 뽑을 사람</h3>
-        <select id="fFirst" aria-label="첫 번째로 뽑을 사람"></select>
+        <h3>첫 번째로 선물을 나눌 사람</h3>
+        <select id="fFirst" aria-label="첫 번째로 선물을 나눌 사람"></select>
         <h3>서로 걸리면 안 되는 사람</h3>
         <p class="hint">형제자매처럼 서로 선물을 주고받으면 안 되는 사이를 넣어 두세요.</p>
         <div class="exrow">
@@ -239,6 +240,16 @@ details h3{margin:16px 0 6px;font-size:15px;color:var(--ox)}
 
 <style>
 .lbl{margin:0;font-size:15px;font-weight:700;color:var(--muted)}
+.tarow{display:flex;align-items:flex-start;gap:10px;min-height:26px}
+.linkbtn{flex:none;margin:4px 0 0 auto;padding:2px 0;border:0;background:none;color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.drop{position:relative;display:grid;justify-items:center;gap:3px;margin-top:10px;padding:18px 14px;border:2px dashed #DDB8A8;border-radius:16px;background:rgba(255,255,255,.6);text-align:center;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.drop svg{width:32px;height:32px;margin-bottom:2px;fill:none;stroke:#C83A2C;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.drop b{font-size:16px;color:var(--ink)}
+.drop small{font-size:13px;color:var(--muted)}
+.drop input{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;pointer-events:none}
+.drop:hover,.drop:focus-within,.drop.over{border-color:#C83A2C;background:#FFF1EA}
+.drop.over{transform:scale(1.02)}
+.drop.over svg{transform:translateY(3px)}
 .who{margin:2px 0 2px;font:clamp(40px,7vw,56px)/1.1 var(--disp);color:var(--ox);overflow-wrap:anywhere}
 .track{height:12px;margin:14px 0 20px;border-radius:99px;background:#E4DEC3;overflow:hidden}
 .track i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--teal),#8CC5B5);transition:width .5s}
@@ -252,7 +263,7 @@ details h3{margin:16px 0 6px;font-size:15px;color:var(--ox)}
 .done-n{margin:0 0 18px;font-size:17px}
 </style>
     <section class="card" id="p-turn" hidden>
-      <p class="lbl" id="tLbl">지금 뽑을 사람</p>
+      <p class="lbl" id="tLbl">지금 선물을 나눌 사람</p>
       <p class="who" id="tName"></p>
       <p class="hint" id="tStep"></p>
       <div class="track"><i id="progBar"></i></div>
@@ -323,9 +334,9 @@ details h3{margin:16px 0 6px;font-size:15px;color:var(--ox)}
     <div class="cell"><button class="capbtn" id="capBtn" type="button" aria-label="캡슐 열기"><svg id="bigCap" viewBox="-110 -110 220 220"></svg></button></div>
     <div class="cell">
       <div class="slip card" id="slip" hidden role="dialog" aria-modal="true" aria-labelledby="sOwner">
-        <p class="s1"><b id="sGiver"></b>님이 뽑은 선물은</p>
-        <p class="s2"><span id="sOwner"></span><small>님의 선물</small></p>
-        <p class="s3"><b id="sOwner2"></b>님이 가져온 선물을 받아 가세요!</p>
+        <p class="s1"><b id="sGiver"></b>의 선물을 받을 사람은</p>
+        <p class="s2"><span id="sOwner"></span><small id="sNim">님!</small></p>
+        <p class="s3"><b id="sOwner2"></b>, 앞으로 나와서 선물을 받아 가세요!</p>
         <button class="btn big" id="sNext" type="button">다음 차례</button>
       </div>
     </div>
@@ -417,11 +428,23 @@ const Core=(()=>{
     const pin=Array.isArray(opt.pin)&&opt.pin.length===2&&opt.pin[0]!==opt.pin[1]&&opt.pin.every(x=>names.includes(x))?opt.pin:null;
     if(pin){
       if(noMutual)return{ok:false,reason:"지금 설정으로는 짝을 정하지 못했어요. 고급 설정의 '서로 주고받는 짝 막기'를 꺼 주세요."};
-      const rest=names.filter(x=>!pin.includes(x));
-      const pairs=ok(pin[0],pin[1])&&rest.length!==1?(rest.length?derange(rest,ok):[]):null;
-      if(!pairs)return{ok:false,reason:'지금 명단과 제외 규칙으로는 짝을 정하지 못했어요. 제외 규칙이나 인원을 확인해 주세요.'};
-      pairs.push([pin[0],pin[1]],[pin[1],pin[0]]);
-      return{ok:true,steps:playOrder(pairs,opt.first&&names.includes(opt.first)?opt.first:'')};
+      const rest=names.filter(x=>!pin.includes(x)),m=rest.length,f=opt.first&&names.includes(opt.first)?opt.first:'';
+      const fail={ok:false,reason:'지금 명단과 제외 규칙으로는 짝을 정하지 못했어요. 제외 규칙이나 인원을 확인해 주세요.'};
+      if(!ok(pin[0],pin[1])||m===1||rest.some(x=>!rest.some(y=>ok(x,y))))return fail;
+      const a=f===pin[0]||f===pin[1]?f:pin[rint(2)],b=a===pin[0]?pin[1]:pin[0],mid=[[a,b],[b,a]];
+      if(m>=5&&!pin.includes(f)){
+        for(let t=0;t<200;t++){
+          const pairs=derange(rest,ok);if(!pairs)break;
+          const st=playOrder(pairs,f),cut=[];
+          for(let i=1;i<st.length;i++)if(st.slice(0,i).some(x=>x[0]===st[i-1][1]))cut.push(i);
+          if(cut.length){const c=cut[rint(cut.length)];return{ok:true,steps:st.slice(0,c).concat(mid,st.slice(c))}}
+        }
+      }
+      const pairs=m?derange(rest,ok):[];
+      if(!pairs)return fail;
+      if(pin.includes(f))return{ok:true,steps:mid.concat(playOrder(pairs,''))};
+      pairs.push(mid[0],mid[1]);
+      return{ok:true,steps:playOrder(pairs,f)};
     }
     const deg=names.map(x=>[x,names.filter(y=>ok(x,y)).length]).sort((a,b)=>a[1]-b[1]);
     const tight=deg.filter(d=>d[1]<need).map(d=>d[0]);
@@ -604,12 +627,7 @@ function enhance(){
     $('#adv summary').after(lab);
   }
   const hint=$('#startBtn').previousElementSibling;
-  if(hint)hint.textContent='시작하면 첫 번째 사람이 뽑고, 선물을 가져가진 사람이 다음 차례가 돼요. 두 사람이 서로 주고받아 한 바퀴가 끝나면, 아직 안 뽑은 사람이 이어서 뽑아요.';
-  if(!$('#sLoop')){
-    const p=document.createElement('p');p.id='sLoop';p.hidden=true;
-    p.style.cssText='margin:-8px 0 18px;padding:9px 12px;border-radius:12px;background:#FFF3D6;color:#493A13;font-size:15px';
-    $('#sNext').before(p);
-  }
+  if(hint)hint.textContent='시작하면 첫 번째 사람이 손잡이를 돌려 자기 선물을 받을 사람을 뽑아요. 선물을 받은 사람이 이어서 자기 선물을 받을 사람을 뽑아요.';
 }
 
 /* ---------- 화면 ---------- */
@@ -674,17 +692,17 @@ async function startGame(names){
 
 /* 뽑기 */
 const pairAt=(g,i)=>g.steps[i];
-// i번째에 선물을 가져가진 사람이 이미 뽑았다면 고리가 닫힌 것(한 바퀴 완성)
-const closesAt=(g,i)=>g.steps.slice(0,i+1).some(s=>s[0]===g.steps[i][1]);
-function logItem(g,i){const[a,b]=pairAt(g,i),loop=closesAt(g,i)&&i<g.steps.length-1;return `<li><span class="num">${i+1}</span><span><b>${esc(a)}</b> → <b>${esc(b)}</b>님의 선물</span>${loop?'<small style="margin-left:auto;padding:2px 8px;border-radius:999px;background:#E2F3E6;color:#2F7A55;font-size:12px;white-space:nowrap">한 바퀴 완성</small>':''}</li>`}
+// 이름 뒤 호칭: 이미 '님/쌤/샘'으로 끝나면 '님'을 붙이지 않음
+const nim=x=>/(님|쌤|샘)$/.test(x)?x:x+'님';
+function logItem(g,i){const[a,b]=pairAt(g,i);return `<li><span class="num">${i+1}</span><span><b>${esc(nim(a))}</b>의 선물 → <b>${esc(b)}</b></span></li>`}
 function renderTurn(){
-  const g=S.game,n=g.names.length,newLoop=g.step>0&&closesAt(g,g.step-1);
-  $('#tLbl').textContent=busy?'선물을 섞는 중이에요':newLoop?'새 바퀴 시작! 지금 뽑을 사람':'지금 뽑을 사람';
+  const g=S.game,n=g.names.length;
+  $('#tLbl').textContent=busy?'선물을 섞는 중이에요':'지금 선물을 나눌 사람';
   $('#tName').textContent=busy?'두근두근…':pairAt(g,g.step)[0];
   $('#tStep').textContent=(g.step+1)+'번째 차례 · '+(g.k?'모두':'전체')+' '+n+'명';
   $('#progBar').style.width=(g.step/n*100)+'%';
   $('#turnBtn').disabled=busy;
-  $('#log').innerHTML=g.step?Array.from({length:g.step},(_,i)=>logItem(g,i)).reverse().join(''):'<li class="empty">아직 뽑은 사람이 없어요</li>';
+  $('#log').innerHTML=g.step?Array.from({length:g.step},(_,i)=>logItem(g,i)).reverse().join(''):'<li class="empty">아직 나눈 선물이 없어요</li>';
   $('#mwrap').classList.toggle('ready',!busy);
   renderCaps(n-g.step);
 }
@@ -706,16 +724,14 @@ async function turn(){
 }
 async function openCap(){
   const cb=$('#capBtn');if(cb.disabled)return;cb.disabled=true;
-  const g=S.game,n=g.names.length,i=g.step,[giver,owner]=pairAt(g,i),loop=closesAt(g,i),last=i>=n-1,next=last?'':pairAt(g,i+1)[0];
+  const g=S.game,n=g.names.length,i=g.step,[owner,recv]=pairAt(g,i),last=i>=n-1,next=last?'':pairAt(g,i+1)[0];
   cb.classList.remove('wiggle','in');cb.classList.add('open');$('#gHint').hidden=true;$('#rays').classList.add('on');
   if(!RM)$('#conf').innerHTML=Array.from({length:70},(_,j)=>`<i style="left:${Core.rint(100)}%;width:${6+Core.rint(6)}px;height:${10+Core.rint(8)}px;background:${CAPC[j%CAPC.length]};--dx:${Core.rint(180)-90}px;--r:${Core.rint(1440)-720}deg;animation-duration:${(2.2+Core.rint(18)/10).toFixed(1)}s;animation-delay:${(Core.rint(40)/100).toFixed(2)}s"></i>`).join('');
   g.step++;save();
   await wait(600);
   cb.hidden=true;
-  $('#sGiver').textContent=giver;$('#sOwner').textContent=owner;$('#sOwner2').textContent=owner;
-  const lp=$('#sLoop');lp.hidden=!(loop&&!last);
-  if(loop&&!last)lp.textContent=`한 바퀴 완성! ${owner}님은 이미 뽑았으니, 아직 안 뽑은 ${next}님이 이어서 뽑아요.`;
-  $('#sNext').textContent=last?'결과 보기':'다음 차례: '+next;
+  $('#sGiver').textContent=nim(owner);$('#sOwner').textContent=recv;$('#sNim').textContent=nim(recv)===recv?'!':'님!';$('#sOwner2').textContent=nim(recv);
+  $('#sNext').textContent=last?'결과 보기':'다음: '+nim(next)+'의 선물';
   $('#slip').hidden=false;$('#sNext').focus();
 }
 function nextTurn(){
@@ -730,7 +746,7 @@ function renderDone(){
   $('#dCount').textContent=g.names.length+'명 모두 선물을 하나씩 받았어요.';
   $('#final').innerHTML=g.steps.map((_,i)=>logItem(g,i)).join('');
 }
-function resultText(){const g=S.game;return S.event.title+'\n'+Array.from({length:g.step},(_,i)=>{const[a,b]=pairAt(g,i);return `${i+1}. ${a} → ${b}님의 선물`}).join('\n')}
+function resultText(){const g=S.game;return S.event.title+'\n'+Array.from({length:g.step},(_,i)=>{const[a,b]=pairAt(g,i);return `${i+1}. ${nim(a)}의 선물 → ${b}`}).join('\n')}
 async function copyResult(){
   const t=resultText();
   try{await navigator.clipboard.writeText(t);toast('결과를 복사했어요')}
@@ -773,7 +789,7 @@ async function opMenu(){
 const OPS={
   async undo(){
     const g=S.game,[a,b]=pairAt(g,g.step-1);
-    if(!await modal({title:'한 단계 되돌릴까요?',html:`<p><b>${esc(a)} → ${esc(b)}님의 선물</b> 결과를 취소하고 ${esc(a)}님 차례로 돌아가요. 가져간 선물도 제자리에 돌려놔 주세요.</p>`,buttons:[{t:'취소',v:false,cls:'ghost'},{t:'되돌리기',v:true}]}))return;
+    if(!await modal({title:'한 단계 되돌릴까요?',html:`<p><b>${esc(nim(a))}의 선물 → ${esc(b)}</b> 결과를 취소하고 ${esc(nim(a))}의 선물 차례로 돌아가요. 받은 선물도 제자리에 돌려놔 주세요.</p>`,buttons:[{t:'취소',v:false,cls:'ghost'},{t:'되돌리기',v:true}]}))return;
     g.step--;save();setScreen('turn');
   },
   async event(){
@@ -791,9 +807,12 @@ const OPS={
 /* ---------- 연결 ---------- */
 function bind(){
   $('#fNames').addEventListener('input',e=>{S.draft.text=e.target.value;saveSoon();refreshNames()});
-  $('#fNames').addEventListener('dragover',e=>e.preventDefault());
-  $('#fNames').addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();loadFile(f)}});
-  $('#fileBtn').onclick=()=>$('#fileIn').click();
+  let dragN=0;const isFile=e=>!!e.dataTransfer&&[...e.dataTransfer.types].includes('Files'),dz=$('#drop');
+  const off=()=>{dragN=0;dz.classList.remove('over')};
+  addEventListener('dragenter',e=>{if(!isFile(e))return;e.preventDefault();if(++dragN===1&&document.body.dataset.s==='setup')dz.classList.add('over')});
+  addEventListener('dragover',e=>{if(isFile(e)){e.preventDefault();e.dataTransfer.dropEffect=document.body.dataset.s==='setup'?'copy':'none'}});
+  addEventListener('dragleave',e=>{if(isFile(e)&&--dragN<=0)off()});
+  addEventListener('drop',e=>{if(!isFile(e))return;e.preventDefault();off();const f=e.dataTransfer.files[0];if(f&&document.body.dataset.s==='setup')loadFile(f)});
   $('#fileIn').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
   $('#clearBtn').onclick=()=>{$('#fNames').value='';S.draft.text='';save();refreshNames();$('#fNames').focus()};
   $('#fFirst').onchange=e=>{S.draft.first=e.target.value;save()};
