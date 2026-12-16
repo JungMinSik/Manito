@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>소년부 선물나눔</title>
+<title>소년부 선물 대잔치</title>
 <meta name="claude:search" content="연말 선물나눔 행사에서 쓰는 선물 뽑기 도구입니다. 참여자 명단을 직접 입력하거나 txt 파일로 불러온 뒤, 차례가 된 사람이 뽑기통 손잡이를 돌려 캡슐을 열면 누구의 선물을 가져갈지 나옵니다. 선물을 가져가진 사람이 다음에 뽑는 릴레이 방식이며, 유리 돔과 빨간 받침의 실사풍 캡슐 뽑기 기계와 크리스마스 밤 배경으로 꾸며졌습니다. 가챠, 제비뽑기, 선물 교환 추첨기와 비슷합니다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.css">
@@ -39,21 +39,24 @@ button{cursor:pointer}
 .bar{position:relative;z-index:3;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px max(16px,4vw);color:var(--cream);--claude-color:var(--cream);--claude-background:transparent;--claude-font-family:Pretendard,sans-serif}
 .bar .brand{flex:1;font:20px var(--disp);color:var(--sand)}
 .bar .op{min-height:42px;padding:6px 18px;border-radius:999px;border:1px solid rgba(244,243,218,.45);background:rgba(0,0,0,.22);color:var(--cream);font-size:15px}
-.hero{position:relative;z-index:1;text-align:center;padding:0 16px 6px}
+.hero{position:relative;z-index:1;text-align:center;padding:0 16px 4px}
 #lights{display:block;width:100%;height:84px;margin:-8px 0 -6px}
 #lights .gl{animation:tw 2.4s ease-in-out infinite}
 @keyframes tw{50%{opacity:.3}}
 .kicker{display:inline-block;margin:0;padding:4px 14px;border-radius:999px;background:rgba(221,196,139,.16);color:var(--sand);font-size:15px;font-weight:600}
-h1{margin:10px 0 8px;font:clamp(46px,9vw,66px)/1.05 var(--disp);color:#FFF8EA;text-shadow:0 3px 0 #8D2D30,0 12px 30px rgba(0,0,0,.45);overflow-wrap:anywhere}
-.sub{margin:0 auto;max-width:36em;color:#E3DFC2;font-size:16px}
+h1{margin:14px 0 6px;font:clamp(46px,10vw,76px)/1.15 var(--disp);color:#FFF8EA;overflow-wrap:anywhere}
+h1 .wd{display:inline-block;white-space:nowrap;margin:0 .12em}
+h1 .ch{display:inline-block;text-shadow:0 4px 0 #8D2D30,0 14px 28px rgba(0,0,0,.45);animation:hop 2.8s ease-in-out infinite}
+h1 .ch:nth-child(3n+2){color:var(--sand)}
+h1 .ch:nth-child(3n){color:#F7B0A4}
+@keyframes hop{0%,50%,100%{transform:none}15%{transform:translateY(-18px) rotate(-7deg)}28%{transform:translateY(2px) scale(1.1,.9)}38%{transform:translateY(-4px) rotate(3deg)}}
 </style>
 <div id="scene" aria-hidden="true"></div>
 <claude-header class="bar"><span class="brand">선물 뽑기통</span><button class="op" id="opBtn" type="button">메뉴</button></claude-header>
 <header class="hero">
   <svg id="lights" viewBox="0 0 1200 84" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
   <p class="kicker">2026 메리 크리스마스</p>
-  <h1 id="hTitle">소년부 선물나눔</h1>
-  <p class="sub" id="sub">차례가 된 사람이 손잡이를 돌려, 캡슐에서 나온 사람의 선물을 가져가요</p>
+  <h1 id="hTitle">소년부 선물 대잔치!</h1>
 </header>
 
 <style>
@@ -343,7 +346,7 @@ details h3{margin:16px 0 6px;font-size:15px;color:var(--ox)}
 <script>
 /*CORE*/
 const Core=(()=>{
-  const SEP='\u0000';
+  const SEP=String.fromCharCode(1);
   function rint(n){const lim=0x100000000-(0x100000000%n),b=new Uint32Array(1);let x;do{crypto.getRandomValues(b);x=b[0]}while(x>=lim);return x%n}
   function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=rint(i+1),t=a[i];a[i]=a[j];a[j]=t}return a}
   function banSet(ex){const s=new Set();for(const[a,b]of ex||[]){s.add(a+SEP+b);s.add(b+SEP+a)}return s}
@@ -386,7 +389,7 @@ const Core=(()=>{
   function rotateTo(order,first){const i=order.indexOf(first);return i>0?order.slice(i).concat(order.slice(0,i)):order.slice()}
   function parseNames(text){
     const out=[];
-    for(const line of String(text).replace(/^﻿/,'').split(/\r\n|\r|\n/)){
+    for(const line of String(text).split(/\r\n|\r|\n/)){
       const t=line.trim();
       if(!t||t.startsWith('#'))continue;
       for(const part of t.split(/[,，、]/)){const s=part.trim().replace(/\s+/g,' ').normalize('NFC');if(s)out.push(s)}
@@ -428,7 +431,7 @@ const Core=(()=>{
     {const names=mk(4),ex=[['사람1','사람2'],['사람1','사람3']],t=Date.now(),a=assign(names,{exclusions:ex});T('불가능한 규칙은 멈추지 않고 안내',!a.ok&&Date.now()-t<3000,a.ok?'배정돼 버림':'')}
     {const names=mk(2),a=assign(names,{exclusions:[['사람1','사람2']]});T('2명인데 서로 금지면 안내',!a.ok)}
     {const names=mk(8);let b='';for(let i=0;i<200&&!b;i++){const r=assign(names);const o=rotateTo(r.order,'사람5');if(o[0]!=='사람5')b='첫 사람이 다름';else b=bad(names,{ok:true,order:o})}T('첫 번째로 뽑을 사람 지정',!b,b)}
-    T('빈 줄·주석·쉼표·BOM 처리',parseNames('﻿# 명단\n김민수\n\n 이지은 , 박서준\r\n  최  유나  \n#끝').join('|')==='김민수|이지은|박서준|최 유나');
+    T('빈 줄·주석·쉼표·BOM 처리',parseNames(String.fromCharCode(0xFEFF)+'# 명단\n김민수\n\n 이지은 , 박서준\r\n  최  유나  \n#끝').join('|')==='김민수|이지은|박서준|최 유나');
     T('EUC-KR(ANSI) 파일 읽기',decodeBytes(new Uint8Array([0xB1,0xE8,0xB9,0xCE,0xBC,0xF6]))==='김민수');
     T('UTF-8 BOM 파일 읽기',decodeBytes(new Uint8Array([0xEF,0xBB,0xBF,...new TextEncoder().encode('이지은')]))==='이지은');
     T('UTF-16 파일 읽기',decodeBytes(new Uint8Array([0xFF,0xFE,0x74,0xC7,0xC0,0xC9,0x40,0xC7]))==='이지은');
@@ -451,8 +454,9 @@ const C={coral:'#DE645D',teal:'#67A494',sand:'#DDC48B',leaf:'#A9B966',plum:'#866
 const CAPC=[C.coral,C.teal,C.sand,C.leaf,C.plum,C.pink,C.blue,C.orange,C.lime,C.brick];
 let S=null,busy=false,saveT=0;
 
-const fresh=()=>({v:2,event:{title:'소년부 선물나눔',memo:''},draft:{text:SAMPLE,ex:[],first:''},game:null});
-function normalize(o){const f=fresh();if(!o||o.v!==2)return f;return{v:2,event:Object.assign(f.event,o.event),draft:Object.assign(f.draft,o.draft,{ex:Array.isArray(o.draft&&o.draft.ex)?o.draft.ex:[]}),game:o.game||null}}
+const TITLE='소년부 선물 대잔치!';
+const fresh=()=>({v:2,event:{title:TITLE,memo:''},draft:{text:SAMPLE,ex:[],first:''},game:null});
+function normalize(o){const f=fresh();if(!o||o.v!==2)return f;if(o.event&&o.event.title==='소년부 선물나눔')o.event.title=TITLE;return{v:2,event:Object.assign(f.event,o.event),draft:Object.assign(f.draft,o.draft,{ex:Array.isArray(o.draft&&o.draft.ex)?o.draft.ex:[]}),game:o.game||null}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,300)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
@@ -532,8 +536,9 @@ function setScreen(s){
   window.scrollTo(0,0);
 }
 function renderHero(){
-  $('#hTitle').textContent=S.event.title||'선물나눔';
-  $('#sub').textContent=S.event.memo||'차례가 된 사람이 손잡이를 돌려, 캡슐에서 나온 사람의 선물을 가져가요';
+  const t=S.event.title||TITLE,h=$('#hTitle');let i=0;
+  h.setAttribute('aria-label',t);
+  h.innerHTML=t.split(/\s+/).filter(Boolean).map(w=>'<span class="wd" aria-hidden="true">'+[...w].map(c=>`<span class="ch" style="animation-delay:${(i++*.09).toFixed(2)}s">${esc(c)}</span>`).join('')+'</span>').join(' ');
 }
 
 /* 설정 */
@@ -653,7 +658,7 @@ async function editList(){
 /* 메뉴 */
 async function opMenu(){
   const g=S.game,st=g?g.step:0;
-  const items=[g&&st>0&&['undo','한 단계 되돌리기'],['event','행사 이름·안내 문구 수정'],g&&['again','같은 명단으로 다시 섞기'],g&&['edit','명단 수정하기'],g&&st>0&&['copy','결과 복사'],['test','자체 테스트 실행']].filter(Boolean);
+  const items=[g&&st>0&&['undo','한 단계 되돌리기'],['event','행사 이름 수정'],g&&['again','같은 명단으로 다시 섞기'],g&&['edit','명단 수정하기'],g&&st>0&&['copy','결과 복사'],['test','자체 테스트 실행']].filter(Boolean);
   const act=await modal({title:'메뉴',html:'<div class="opgrid">'+items.map(([k,t])=>`<button class="btn ghost" type="button" data-op="${k}">${t}</button>`).join('')+'</div>',buttons:[{t:'닫기',v:null,cls:'ghost'}],onOpen:done=>{$('#mBody').onclick=e=>{const b=e.target.closest('[data-op]');if(b)done(b.dataset.op)}}});
   if(act)await OPS[act]();
 }
@@ -664,8 +669,8 @@ const OPS={
     g.step--;save();setScreen('turn');
   },
   async event(){
-    const r=await modal({title:'행사 정보 수정',html:'<label>행사 이름<input id="eT" maxlength="30"></label><label>안내 문구<input id="eM" maxlength="60" placeholder="예: 선물은 1만 원 안팎으로 준비해요"></label>',buttons:[{t:'취소',v:null,cls:'ghost'},{t:'저장',v:()=>[$('#eT').value,$('#eM').value]}],onOpen:()=>{$('#eT').value=S.event.title;$('#eM').value=S.event.memo}});
-    if(!r)return;S.event.title=r[0];S.event.memo=r[1];save();renderHero()
+    const r=await modal({title:'행사 이름 수정',html:'<label>행사 이름<input id="eT" maxlength="30"></label>',buttons:[{t:'취소',v:null,cls:'ghost'},{t:'저장',v:()=>$('#eT').value}],onOpen:()=>{$('#eT').value=S.event.title}});
+    if(r==null)return;S.event.title=r.trim()||TITLE;save();renderHero()
   },
   again,edit:editList,copy:copyResult,
   async test(){
